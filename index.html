@@ -156,14 +156,14 @@ const JEWEL_KEYS = ['watch','bracelet','ring1','ring2','ring3','ring4','ring5','
 const WB_KEYS = ['locker2','locker1','wb1','wb2','wb3'];
 
 const NODE_DEFS = [
-  { label:'A summer afternoon',    color:'#a0a0a0',colorLight:'#d0d0d0', text:'Light through the trees, that feeling of nowhere to be.',     type:'single', imgKey:'calendar', imgRot:-0.08 },
-  { label:'Selection',             color:'#a0a0a0',colorLight:'#d0d0d0', text:'We only half remember, but the feeling stays.',               type:'flip',   imgFront:'luggage_front', imgBack:'luggage_back' },
-  { label:"Grandmother's kitchen", color:'#a0a0a0',colorLight:'#d0d0d0', text:'Cardamom and warmth, hands learning something old.',           type:'flip',   imgFront:'vision', imgBack:'vision_back' },
-  { label:'words that linger',     color:'#a0a0a0',colorLight:'#d0d0d0', text:'Recentre, look yourself in the eye',                           type:'single', imgKey:'book', imgScale:1.3, imgRot:0.349 },
-  { label:'Childhood window',      color:'#a0a0a0',colorLight:'#d0d0d0', text:'Watching rain trace rivers down the glass.',                   type:'single', imgKey:'photobooth'},
-  { label:'A letter unsent',       color:'#a0a0a0',colorLight:'#d0d0d0', text:'Some things are said better in silence.',                      type:'wristbands' },
-  { label:'cigarettes',        color:'#a0a0a0',colorLight:'#d0d0d0', text:'Every one a small ritual. Smoke and borrowed time.',           type:'cigs'    },
-  { label:'Things worn',           color:'#a0a0a0',colorLight:'#d0d0d0', text:'Objects that stayed close. Weight on skin.',                   type:'jewellery'},
+  { label:'1',        color:'#a0a0a0',colorLight:'#d0d0d0', type:'single', imgKey:'calendar', imgRot:-0.08 },
+  { label:'tag',      color:'#a0a0a0',colorLight:'#d0d0d0', type:'flip',   imgFront:'luggage_front', imgBack:'luggage_back' },
+  { label:"2",        color:'#a0a0a0',colorLight:'#d0d0d0', type:'flip',   imgFront:'vision', imgBack:'vision_back' },
+  { label:'book',     color:'#a0a0a0',colorLight:'#d0d0d0', type:'single', imgKey:'book', imgScale:1.3, imgRot:0.349 },
+  { label:'3',        color:'#a0a0a0',colorLight:'#d0d0d0', type:'single', imgKey:'photobooth'},
+  { label:'4',        color:'#a0a0a0',colorLight:'#d0d0d0', type:'wristbands' },
+  { label:'cigs',     color:'#a0a0a0',colorLight:'#d0d0d0', type:'cigs'    },
+  { label:'5',        color:'#a0a0a0',colorLight:'#d0d0d0', type:'jewellery'},
 ];
 
 const BASE_POSITIONS = [
@@ -554,9 +554,9 @@ function drawScene(){
       ctx.strokeStyle=node.colorLight+'55';ctx.lineWidth=1;ctx.stroke();
       if(node.dwellProgress>=1){
         node.dwellStart=null;node.dwellProgress=0;
-        if(node.label==='Selection'){window.location.href='selecting-memory.html';}
-        if(node.label=== 'cigarettes'){window.location.href='vignette.html';}
-        else if(node.label==='words that linger'){window.location.href='too-much-life.html';}
+        if(node.label==='tag'){window.location.href='selecting-memory.html';}
+        if(node.label=== 'cigs'){window.location.href='vignette.html';}
+        else if(node.label==='book'){window.location.href='too-much-life.html';}
         else{expandedNode=node;spawnParticles(node.px,drawY,node.color);}
       }
     } else {node.dwellStart=null;node.dwellProgress=0;}
@@ -679,9 +679,9 @@ document.getElementById('container').addEventListener('click',e=>{
   nodes.forEach(node=>{
     const dy=node._drawY!==undefined?node._drawY:node.py;
     if(Math.hypot(e.clientX-node.px,e.clientY-dy)<node.r+30){
-      if(node.label==='Selection'){window.location.href='selecting-memory.html';}
-      if(node.label=== 'cigarettes'){window.location.href='vignette.html';}
-      else if(node.label==='words that linger'){window.location.href='too-much-life.html';}
+      if(node.label==='tag'){window.location.href='selecting-memory.html';}
+      if(node.label=== 'cigs'){window.location.href='vignette.html';}
+      else if(node.label==='book'){window.location.href='too-much-life.html';}
       else{expandedNode=node;spawnParticles(node.px,dy,node.color);}
     }
   });
