@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>vignette</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#000;cursor:none}
+  #bg-video{
+    position:fixed;inset:0;width:100%;height:100%;
+    object-fit:cover;z-index:0;
+  }
+  #sky-canvas{
+    position:fixed;inset:0;width:100%;height:100%;
+    z-index:1;pointer-events:none;
+  }
+  #ui-canvas{
+    position:fixed;inset:0;width:100%;height:100%;
+    z-index:2;pointer-events:none;
+  }
+  #hint{
+    position:fixed;bottom:32px;left:50%;transform:translateX(-50%);
+    font-family:'Courier New',monospace;font-size:10px;letter-spacing:.25em;
+    color:rgba(255,255,255,0.4);text-transform:uppercase;z-index:10;
+    transition:opacity 1.5s;
+  }
+  #back{position:fixed;top:28px;left:32px;font-family:"Inconsolata",monospace;font-weight:300;font-size:11px;letter-spacing:.18em;color:rgba(255,255,255,0.28);text-decoration:none;text-transform:uppercase;cursor:none;z-index:20;transition:color .3s}
+
+</style>
+</head>
+<body>
+
+<video id="bg-video" autoplay muted loop playsinline>
+  <source src="assets/WhatsApp Video 2026-05-26 at 11.38.00 PM.mp4" type="video/mp4">
+</video>
+
+<a href="index.html" id="back">audit</a>
+
+
+<canvas id="sky-canvas"></canvas>
+<canvas id="ui-canvas"></canvas>
+
+<div id="hint">pinch to begin</div>
+
+<script>
+// ── CANVAS SETUP ───────────────────────────────────────────────────────────────
+const skyCanvas = document.getElementById('sky-canvas');
+const skyCtx    = skyCanvas.getContext('2d');
+const uiCanvas  = document.getElementById('ui-canvas');
+const uiCtx     = uiCanvas.getContext('2d');
+const hintEl    = document.getElementById('hint');
+
+let W = 0, H = 0;
+
+function resize(){
+  W = skyCanvas.width  = uiCanvas.width  = window.innerWidth;
+  H = skyCanvas.height = uiCanvas.height = window.innerHeight;
+  drawSky(); // redraw sky after resize
+}
+window.addEventListener('resize', resize);
+
+// ── OVERLAY IMAGE ─────────────────────────────────────────────────────────────────
+const skyImg = new Image();
+skyImg.src = "assets/pina.jpeg";
+
+let skyReady = false;
+skyImg.onload = () => { skyReady = true; drawSky(); };
+
+function drawSky(){
+  if(!skyReady || !W || !H) return;
+  skyCtx.clearRect(0,0,W,H);
+  // cover-fit the image
+  const iw = skyImg.naturalWidth, ih = skyImg.naturalHeight;
+  const scale = Math.max(W/iw, H/ih);
+  const dw = iw*scale, dh = ih*scale;
+  const dx = (W-dw)/2, dy = (H-dh)/2 +140;
+  skyCtx.drawImage(skyImg, dx, dy, dw, dh);
+}
+
+// ── WORD LAYOUT ───────────────────────────────────────────────────────────────
+const SENTENCE = "allow grief to linger.";
+const WORDS    = SENTENCE.split(' ');
+
+// Pre-place words top→bottom with random x and slight tilt
+// Each word gets a bounding box for collision detection
+let wordData = []; // {text, x, y, tilt, w, h, left, top, right, bottom}
+
+function layoutWords(){
+  wordData = [];
+  const fontSize   = Math.max(18, Math.min(28, W * 0.032));
+  const fontFamily = "'Arial'";
+  uiCtx.font = `x${fontSize}px ${fontFamily}`;
+
+  const marginX = W * 0.08;
+  const usableW  = W - marginX * 2;
+  const step     = H / (WORDS.length + 1);
+
+  WORDS.forEach((word, i) => {
+    const metrics = uiCtx.measureText(word);
+    const tw = metrics.width + 24; // padding
+    const th = fontSize + 16;
+
+    const y   = step * (i + 1);
+    // random x with jitter — keep inside screen
+    const maxX = W - marginX - tw;
+    const minX = marginX;
+    const x    = minX + Math.random() * (maxX - minX);
+    const tilt = (Math.random() - 0.5) * 22; // ±11 degrees
+
+    wordData.push({
+      text: word,
+      cx: x + tw/2,  // centre x
+      cy: y,          // centre y
+      tilt,
+      tw, th,
+      fontSize,
+      fontFamily,
+    });
+  });
+}
+
+// Rotated bounding-box hit test for a point (px, py)
+function isOverWord(px, py){
+  for(const w of wordData){
+    // translate point into word's local space (unrotate)
+    const rad  = w.tilt * Math.PI / 180;
+    const cos  = Math.cos(-rad), sin = Math.sin(-rad);
+    const dx   = px - w.cx, dy = py - w.cy;
+    const lx   = cos*dx - sin*dy;
+    const ly   = sin*dx + cos*dy;
+    const hw   = (w.tw/2) + 12; // extra padding for finger radius
+    const hh   = (w.th/2) + 12;
+    if(Math.abs(lx) < hw && Math.abs(ly) < hh) return true;
+  }
+  return false;
+}
+
+// ── HAND TRACKING ─────────────────────────────────────────────────────────────
+// ── HAND TRACKING ─────────────────────────────────────────────────────────────
+let handLandmarks  = null;
+let indexTip       = null;
+let traceUnlocked  = false;
+
+const SMOOTHING = 0.5; // 0 = frozen, 1 = raw/jittery. Try 0.3–0.6
+let smoothedHand = null;
+
+function smoothHand(prev, mapped){
+  if(!prev) return mapped;
+  return mapped.map((p,i)=>({
+    x: prev[i].x + (p.x - prev[i].x) * SMOOTHING,
+    y: prev[i].y + (p.y - prev[i].y) * SMOOTHING
+  }));
+}
+
+function loadTracking(){
+  const load = src => new Promise((res,rej)=>{
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+
+  Promise.all([
+    load('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js'),
+    load('https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js'),
+  ]).then(()=>{
+    const camVid = document.createElement('video');
+    camVid.style.cssText = 'position:fixed;opacity:0;pointer-events:none;width:1px;height:1px';
+    document.body.appendChild(camVid);
+
+    navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480}})
+    .then(stream => {
+      camVid.srcObject = stream;
+      const hands = new window.Hands({
+        locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+      });
+      hands.setOptions({
+        maxNumHands:1, modelComplexity:1,
+        minDetectionConfidence:0.7, minTrackingConfidence:0.8
+      });
+      hands.onResults(r => {
+        if(r.multiHandLandmarks && r.multiHandLandmarks.length){
+          const lms = r.multiHandLandmarks[0];
+          const vW=640,vH=480;
+          const scaleX=W/vW, scaleY=H/vH, scale=Math.max(scaleX,scaleY);
+          const offX=(W-vW*scale)/2, offY=(H-vH*scale)/2;
+          const mapped = lms.map(lm=>({
+            x:(1-lm.x)*vW*scale+offX,
+            y:lm.y*vH*scale+offY
+          }));
+
+          smoothedHand = smoothHand(smoothedHand, mapped);
+          handLandmarks = smoothedHand;
+          indexTip = smoothedHand[8];
+
+          // detect pinch to unlock
+          if(!traceUnlocked){
+            const pinchDist = Math.hypot(
+              handLandmarks[4].x - handLandmarks[8].x,
+              handLandmarks[4].y - handLandmarks[8].y
+            );
+            if(pinchDist < 40){
+              traceUnlocked = true;
+              hintEl.style.opacity = '0';
+              setTimeout(()=>{ hintEl.style.display='none'; }, 1600);
+            }
+          }
+        } else {
+          handLandmarks = null;
+          indexTip      = null;
+          smoothedHand  = null; // reset so it doesn't snap from a stale spot
+        }
+      });
+
+      const cam = new window.Camera(camVid,{
+        onFrame: async()=> await hands.send({image:camVid}),
+        width:640, height:480
+      });
+      cam.start();
+    }).catch(()=>{});
+  }).catch(()=>{});
+}
+
+// ── ERASE LOGIC ───────────────────────────────────────────────────────────────
+const ERASE_RADIUS = 24; //eraser radius
+
+function eraseAt(x, y){
+  if(isOverWord(x, y)) return; // don't erase over words
+  skyCtx.globalCompositeOperation = 'destination-out';
+  skyCtx.beginPath();
+  skyCtx.arc(x, y, ERASE_RADIUS, 0, Math.PI*2);
+  skyCtx.fillStyle = 'rgba(0,0,0,1)';
+  skyCtx.fill();
+  skyCtx.globalCompositeOperation = 'source-over';
+}
+
+// ── DRAW LOOP ─────────────────────────────────────────────────────────────────
+function drawUI(){
+  uiCtx.clearRect(0,0,W,H);
+
+  // Draw words
+  wordData.forEach(w => {
+    uiCtx.save();
+    uiCtx.translate(w.cx, w.cy);
+    uiCtx.rotate(w.tilt * Math.PI/180);
+    uiCtx.font = `${w.fontSize}px ${w.fontFamily}`;
+    uiCtx.textAlign = 'center';
+    uiCtx.textBaseline = 'middle';
+    // subtle drop shadow
+    uiCtx.shadowColor = 'rgba(0,0,0,0.5)';
+    uiCtx.shadowBlur  = 8;
+    uiCtx.fillStyle = 'rgba(255,255,255,0.88)';
+    uiCtx.fillText(w.text, 0, 0);
+    uiCtx.restore();
+  });
+
+  // Orange finger cursor
+  if(indexTip){
+    uiCtx.save();
+    uiCtx.beginPath();
+    uiCtx.arc(indexTip.x, indexTip.y, 24, 0, Math.PI*2);
+    uiCtx.fillStyle = '#FF6B1A';
+    uiCtx.shadowColor = 'rgba(255,107,26,0.5)';
+    uiCtx.shadowBlur = 16;
+    uiCtx.fill();
+    uiCtx.restore();
+  }
+
+  // Erase if tracing
+  let lastErasePos = null;
+  const MIN_ERASE_DIST = 15; // increase this to require more movement between erases
+
+
+  if(traceUnlocked && indexTip){
+  if(!lastErasePos || Math.hypot(indexTip.x - lastErasePos.x, indexTip.y - lastErasePos.y) >= MIN_ERASE_DIST){
+    eraseAt(indexTip.x, indexTip.y);
+    lastErasePos = {x: indexTip.x, y: indexTip.y};
+  }
+}
+
+  requestAnimationFrame(drawUI);
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+resize();
+layoutWords();
+loadTracking();
+drawUI();
+</script>
+</body>
+</html>
